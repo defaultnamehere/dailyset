@@ -80,13 +80,13 @@ function countSets(cards) {
  * @returns {{board: string[], sets: string[][]}}
  */
 export function generateBoard(rng, puzzleDate = '') {
-  const redGreenOnly = puzzleDate.endsWith('-12-25');
+  const isChristmas = puzzleDate.endsWith('-12-25');
   const TARGET_SET_COUNT = 6;
-  let attempts = 0;
-  const MAX_ATTEMPTS = 5000; // Failsafe to prevent infinite loops
+  // Christmas boards take more attempts because green cards must all be usable.
+  const MAX_ATTEMPTS = isChristmas ? 20000 : 5000;
 
-  while (attempts < MAX_ATTEMPTS) {
-    const deck = generateDeck(rng, redGreenOnly);
+  for (let attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
+    const deck = generateDeck(rng, isChristmas);
     const board = deck.slice(0, 12);
     const setCount = countSets(board);
 
@@ -101,26 +101,34 @@ export function generateBoard(rng, puzzleDate = '') {
           }
         }
       }
+      if (isChristmas) {
+        const cardsInSets = new Set(sets.flat());
+        const hasGreenSet = sets.some(set => set[0][0] === '1');
+        const hasRedSet = sets.some(set => set[0][0] === '2');
+        const allGreenCardsUsed = board.every(card => card[0] !== '1' || cardsInSets.has(card));
+        if (!hasGreenSet || !hasRedSet || !allGreenCardsUsed) {
+          continue;
+        }
+      }
       // Sort sets to ensure consistent order for comparison
       const sortedSets = sets.map(s => s.join('|')).sort();
       return { board, sets: sortedSets.map(s => s.split('|')) };
     }
-    attempts++;
   }
 
   console.warn(
-    `Could not generate a board with exactly ${TARGET_SET_COUNT} sets after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
+    `Could not generate a board meeting the puzzle requirements after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
   );
-  if (redGreenOnly) {
+  if (isChristmas) {
     return {
-      board: ["1210", "2211", "1021", "2210", "1212", "1100", "2012", "1112", "1011", "1102", "1001", "1200"],
+      board: ["1120", "2002", "2022", "2212", "1001", "2112", "2122", "1112", "2102", "1212", "1012", "1020"],
       sets: [
-        ["1001", "1011", "1021"],
-        ["1001", "1102", "1200"],
-        ["1011", "1112", "1210"],
-        ["1021", "1100", "1212"],
-        ["1021", "1102", "1210"],
-        ["1021", "1112", "1200"],
+        ["1001", "1012", "1020"],
+        ["1001", "1120", "1212"],
+        ["1012", "1112", "1212"],
+        ["2002", "2122", "2212"],
+        ["2022", "2102", "2212"],
+        ["2102", "2112", "2122"],
       ],
     };
   }
