@@ -1,5 +1,16 @@
 // src/utils/game.js
 
+const MAX_ATTEMPTS = 5000;
+
+function shuffleCards(cards, rng) {
+  // Fisher-Yates shuffle using the provided RNG
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return cards;
+}
+
 /**
  * Generates a shuffled deck using a seeded RNG.
  * @param {function} rng - A seeded random number generator.
@@ -17,12 +28,7 @@ export function generateDeck(rng, redGreenOnly = false) {
       }
     }
   }
-  // Fisher-Yates shuffle using the provided RNG
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
+  return shuffleCards(deck, rng);
 }
 
 /**
@@ -53,23 +59,49 @@ function conjugateCard(a, b) {
 }
 
 /**
- * Counts the number of sets within a given array of cards.
+ * Finds all sets within a given array of cards.
  * @param {string[]} cards Array of card strings.
- * @returns {number} The total number of sets found.
+ * @returns {string[][]} The sets in consistent sorted order.
  */
-function countSets(cards) {
-  let count = 0;
+function findSets(cards) {
+  const sets = [];
   const cardSet = new Set(cards);
   for (let i = 0; i < cards.length; i++) {
     for (let j = i + 1; j < cards.length; j++) {
       const thirdCard = conjugateCard(cards[i], cards[j]);
       // Ensure the third card exists and we haven't counted this set before.
       if (cardSet.has(thirdCard) && cards.indexOf(thirdCard) > j) {
-        count++;
+        sets.push([cards[i], cards[j], thirdCard].sort().join('|'));
       }
     }
   }
-  return count;
+  return sets.sort().map(set => set.split('|'));
+}
+
+function generateChristmasBoard(rng) {
+  const deck = generateDeck(rng, true);
+  // With two colors, every valid set must use a single color.
+  // Generate three sets on six cards for each color using identical rules.
+  const hands = ['1', '2'].map(color => {
+    const colorDeck = deck.filter(card => card[0] === color);
+    for (let attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
+      const hand = shuffleCards(colorDeck, rng).slice(0, 6);
+      const sets = findSets(hand);
+      if (sets.length === 3 && new Set(sets.flat()).size === 6) {
+        return hand;
+      }
+    }
+    return null;
+  });
+
+  if (hands.every(hand => hand !== null)) {
+    const board = shuffleCards(hands.flat(), rng);
+    return { board, sets: findSets(board) };
+  }
+
+  console.warn('Could not generate a balanced Christmas board. Using a fallback board.');
+  const board = ["1120", "2002", "2022", "2212", "1001", "2112", "2122", "1112", "2102", "1212", "1012", "1020"];
+  return { board, sets: findSets(board) };
 }
 
 /**
@@ -80,58 +112,23 @@ function countSets(cards) {
  * @returns {{board: string[], sets: string[][]}}
  */
 export function generateBoard(rng, puzzleDate = '') {
-  const isChristmas = puzzleDate.endsWith('-12-25');
+  if (puzzleDate.endsWith('-12-25')) {
+    return generateChristmasBoard(rng);
+  }
   const TARGET_SET_COUNT = 6;
-  // Christmas boards take more attempts because green cards must all be usable.
-  const MAX_ATTEMPTS = isChristmas ? 20000 : 5000;
 
   for (let attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
-    const deck = generateDeck(rng, isChristmas);
+    const deck = generateDeck(rng);
     const board = deck.slice(0, 12);
-    const setCount = countSets(board);
-
-    if (setCount === TARGET_SET_COUNT) {
-      const sets = [];
-      const cardSet = new Set(board);
-      for (let i = 0; i < board.length; i++) {
-        for (let j = i + 1; j < board.length; j++) {
-          const thirdCard = conjugateCard(board[i], board[j]);
-          if (cardSet.has(thirdCard) && board.indexOf(thirdCard) > j) {
-            sets.push([board[i], board[j], thirdCard].sort());
-          }
-        }
-      }
-      if (isChristmas) {
-        const cardsInSets = new Set(sets.flat());
-        const hasGreenSet = sets.some(set => set[0][0] === '1');
-        const hasRedSet = sets.some(set => set[0][0] === '2');
-        const allGreenCardsUsed = board.every(card => card[0] !== '1' || cardsInSets.has(card));
-        if (!hasGreenSet || !hasRedSet || !allGreenCardsUsed) {
-          continue;
-        }
-      }
-      // Sort sets to ensure consistent order for comparison
-      const sortedSets = sets.map(s => s.join('|')).sort();
-      return { board, sets: sortedSets.map(s => s.split('|')) };
+    const sets = findSets(board);
+    if (sets.length === TARGET_SET_COUNT) {
+      return { board, sets };
     }
   }
 
   console.warn(
-    `Could not generate a board meeting the puzzle requirements after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
+    `Could not generate a board with exactly ${TARGET_SET_COUNT} sets after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
   );
-  if (isChristmas) {
-    return {
-      board: ["1120", "2002", "2022", "2212", "1001", "2112", "2122", "1112", "2102", "1212", "1012", "1020"],
-      sets: [
-        ["1001", "1012", "1020"],
-        ["1001", "1120", "1212"],
-        ["1012", "1112", "1212"],
-        ["2002", "2122", "2212"],
-        ["2022", "2102", "2212"],
-        ["2102", "2112", "2122"],
-      ],
-    };
-  }
   // Fallback to a known good board if generation fails
   const fallbackBoard = {
     board: ["0000", "0011", "0022", "0101", "0112", "0120", "0202", "0210", "0221", "1002", "1010", "1021"],
