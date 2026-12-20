@@ -54,11 +54,12 @@ function App() {
   const startNewGame = useCallback((customSeed = null) => {
     const timeZone = 'Australia/Sydney';
     const today = new Date();
-    const seed = customSeed ?? formatInTimeZone(today, timeZone, 'yyyy-MM-dd');
+    const puzzleDate = formatInTimeZone(today, timeZone, 'yyyy-MM-dd');
+    const seed = customSeed ?? puzzleDate;
     setSeedDate(seed);
     const rng = seedrandom(seed);
 
-    const { board: newBoard, sets: newSets } = generateBoard(rng);
+    const { board: newBoard, sets: newSets } = generateBoard(rng, puzzleDate);
     setBoard(newBoard);
     setAllSets(newSets.map(s => s.sort().join('')));
     setSelectedCards([]);

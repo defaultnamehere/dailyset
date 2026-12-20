@@ -1,12 +1,14 @@
 // src/utils/game.js
 
 /**
- * Generates a full, shuffled 81-card deck using a seeded RNG.
+ * Generates a shuffled deck using a seeded RNG.
  * @param {function} rng - A seeded random number generator.
+ * @param {boolean} redGreenOnly - Exclude purple cards when true.
  */
-export function generateDeck(rng) {
+export function generateDeck(rng, redGreenOnly = false) {
   const deck = [];
-  for (let i = 0; i < 3; i++) {
+  // Colors are encoded as 0 (purple), 1 (green), and 2 (red).
+  for (let i = redGreenOnly ? 1 : 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
       for (let k = 0; k < 3; k++) {
         for (let l = 0; l < 3; l++) {
@@ -74,15 +76,17 @@ function countSets(cards) {
  * Generates a board of 12 cards that contains exactly 6 sets.
  * This can be computationally intensive, so it has a limit on attempts.
  * @param {function} rng - A seeded random number generator.
+ * @param {string} puzzleDate - Sydney date in yyyy-MM-dd format.
  * @returns {{board: string[], sets: string[][]}}
  */
-export function generateBoard(rng) {
+export function generateBoard(rng, puzzleDate = '') {
+  const redGreenOnly = puzzleDate.endsWith('-12-25');
   const TARGET_SET_COUNT = 6;
   let attempts = 0;
   const MAX_ATTEMPTS = 5000; // Failsafe to prevent infinite loops
 
   while (attempts < MAX_ATTEMPTS) {
-    const deck = generateDeck(rng);
+    const deck = generateDeck(rng, redGreenOnly);
     const board = deck.slice(0, 12);
     const setCount = countSets(board);
 
@@ -107,6 +111,19 @@ export function generateBoard(rng) {
   console.warn(
     `Could not generate a board with exactly ${TARGET_SET_COUNT} sets after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
   );
+  if (redGreenOnly) {
+    return {
+      board: ["1210", "2211", "1021", "2210", "1212", "1100", "2012", "1112", "1011", "1102", "1001", "1200"],
+      sets: [
+        ["1001", "1011", "1021"],
+        ["1001", "1102", "1200"],
+        ["1011", "1112", "1210"],
+        ["1021", "1100", "1212"],
+        ["1021", "1102", "1210"],
+        ["1021", "1112", "1200"],
+      ],
+    };
+  }
   // Fallback to a known good board if generation fails
   const fallbackBoard = {
     board: ["0000", "0011", "0022", "0101", "0112", "0120", "0202", "0210", "0221", "1002", "1010", "1021"],
