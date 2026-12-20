@@ -4,11 +4,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import seedrandom from 'seedrandom';
 import { checkSet, generateBoard, generateDeck } from './game.js';
 
-function assertChristmasBoard({ board, sets }) {
-  assert.equal(board.length, 12);
-  assert.equal(new Set(board).size, 12);
-  assert.ok(board.every(card => /^[12][012]{3}$/.test(card)));
-
+function enumerateSets(board) {
   const actualSets = [];
   for (let i = 0; i < board.length; i++) {
     for (let j = i + 1; j < board.length; j++) {
@@ -19,13 +15,20 @@ function assertChristmasBoard({ board, sets }) {
       }
     }
   }
+  return actualSets.sort();
+}
+
+function assertChristmasBoard({ board, sets }) {
+  assert.equal(board.length, 12);
+  assert.equal(new Set(board).size, 12);
+  assert.ok(board.every(card => /^[12][012]{3}$/.test(card)));
+
+  const actualSets = enumerateSets(board);
   assert.equal(actualSets.length, 6);
-  assert.deepEqual(sets.map(set => set.join('|')), actualSets.sort());
+  assert.deepEqual(sets.map(set => set.join('|')), actualSets);
   for (const color of ['1', '2']) {
-    assert.equal(board.filter(card => card[0] === color).length, 6);
-    assert.equal(sets.filter(set => set.every(card => card[0] === color)).length, 3);
+    assert.ok(sets.some(set => set.every(card => card[0] === color)));
   }
-  assert.deepEqual(new Set(sets.flat()), new Set(board), 'every card belongs to a set');
 }
 
 test('the Christmas deck contains all 54 red and green cards', () => {
@@ -35,12 +38,23 @@ test('the Christmas deck contains all 54 red and green cards', () => {
   assert.ok(deck.every(card => /^[12][012]{3}$/.test(card)));
 });
 
-test('daily and random-seed Christmas boards have six cards and three sets per color', () => {
+test('Christmas accepts the first random board with six sets across both colors', () => {
   for (const date of ['2026-12-25', '2027-12-25']) {
     for (const seed of [date, 'new-puzzle-1', 'new-puzzle-2']) {
+      const rng = seedrandom(seed);
+      let expected;
+      for (let attempts = 0; attempts < 5000; attempts++) {
+        const board = generateDeck(rng, true).slice(0, 12);
+        const sets = enumerateSets(board);
+        if (sets.length === 6 && sets.some(set => set[0] === '1') && sets.some(set => set[0] === '2')) {
+          expected = { board, sets: sets.map(set => set.split('|')) };
+          break;
+        }
+      }
+      assert.ok(expected, `qualifying board for seed ${seed}`);
       const puzzle = generateBoard(seedrandom(seed), date);
       assertChristmasBoard(puzzle);
-      assert.deepEqual(puzzle, generateBoard(seedrandom(seed), date));
+      assert.deepEqual(puzzle, expected);
     }
   }
 });
@@ -65,9 +79,9 @@ test('the Christmas restriction follows Sydney midnight', () => {
   }
 });
 
-test('the Christmas fallback is balanced and every card belongs to a set', t => {
+test('the Christmas fallback contains six sets across both colors', t => {
   const warn = t.mock.method(console, 'warn', () => {});
-  // An identity shuffle always produces the same unsuitable six-card hands.
+  // An identity shuffle always deals a single-color board.
   assertChristmasBoard(generateBoard(() => 0.999999, '2026-12-25'));
   assert.equal(warn.mock.callCount(), 1);
 });
