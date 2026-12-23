@@ -1,12 +1,14 @@
 // src/utils/game.js
 
 /**
- * Generates a full, shuffled 81-card deck using a seeded RNG.
+ * Generates a shuffled deck using a seeded RNG.
  * @param {function} rng - A seeded random number generator.
+ * @param {boolean} redGreenOnly - Exclude purple cards when true.
  */
-export function generateDeck(rng) {
+export function generateDeck(rng, redGreenOnly = false) {
   const deck = [];
-  for (let i = 0; i < 3; i++) {
+  // Colors are encoded as 0 (purple), 1 (green), and 2 (red).
+  for (let i = redGreenOnly ? 1 : 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
       for (let k = 0; k < 3; k++) {
         for (let l = 0; l < 3; l++) {
@@ -74,15 +76,16 @@ function countSets(cards) {
  * Generates a board of 12 cards that contains exactly 6 sets.
  * This can be computationally intensive, so it has a limit on attempts.
  * @param {function} rng - A seeded random number generator.
+ * @param {string} puzzleDate - Sydney date in yyyy-MM-dd format.
  * @returns {{board: string[], sets: string[][]}}
  */
-export function generateBoard(rng) {
+export function generateBoard(rng, puzzleDate = '') {
+  const isChristmas = puzzleDate.endsWith('-12-25');
   const TARGET_SET_COUNT = 6;
-  let attempts = 0;
   const MAX_ATTEMPTS = 5000; // Failsafe to prevent infinite loops
 
-  while (attempts < MAX_ATTEMPTS) {
-    const deck = generateDeck(rng);
+  for (let attempts = 0; attempts < MAX_ATTEMPTS; attempts++) {
+    const deck = generateDeck(rng, isChristmas);
     const board = deck.slice(0, 12);
     const setCount = countSets(board);
 
@@ -97,16 +100,36 @@ export function generateBoard(rng) {
           }
         }
       }
+      if (isChristmas) {
+        // Both colors must contribute at least one of the six sets.
+        const hasGreenSet = sets.some(set => set[0][0] === '1');
+        const hasRedSet = sets.some(set => set[0][0] === '2');
+        if (!hasGreenSet || !hasRedSet) {
+          continue;
+        }
+      }
       // Sort sets to ensure consistent order for comparison
       const sortedSets = sets.map(s => s.join('|')).sort();
       return { board, sets: sortedSets.map(s => s.split('|')) };
     }
-    attempts++;
   }
 
   console.warn(
-    `Could not generate a board with exactly ${TARGET_SET_COUNT} sets after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
+    `Could not generate a board meeting the puzzle requirements after ${MAX_ATTEMPTS} attempts. Using a fallback board.`
   );
+  if (isChristmas) {
+    return {
+      board: ["1120", "2002", "2022", "2212", "1001", "2112", "2122", "1112", "2102", "1212", "1012", "1020"],
+      sets: [
+        ["1001", "1012", "1020"],
+        ["1001", "1120", "1212"],
+        ["1012", "1112", "1212"],
+        ["2002", "2122", "2212"],
+        ["2022", "2102", "2212"],
+        ["2102", "2112", "2122"],
+      ],
+    };
+  }
   // Fallback to a known good board if generation fails
   const fallbackBoard = {
     board: ["0000", "0011", "0022", "0101", "0112", "0120", "0202", "0210", "0221", "1002", "1010", "1021"],
